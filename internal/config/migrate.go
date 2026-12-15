@@ -58,7 +58,11 @@ func Migrate(p Paths, prefs *Store) (*Migration, error) {
 			}
 		}
 		if moved > 0 {
-			m.Actions = append(m.Actions, plural(moved, "recorded task")+" moved from runs/ to tasks/. They appear in History.")
+			where := " It appears in History."
+			if moved > 1 {
+				where = " They appear in History."
+			}
+			m.Actions = append(m.Actions, plural(moved, "recorded task")+" moved from runs/ to tasks/."+where)
 		}
 		_ = os.Remove(filepath.Join(old, "runs")) // only succeeds when empty
 	}
