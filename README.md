@@ -74,6 +74,17 @@ A claim is supported only when a cited artifact exists and an observation
 extracted from it has exactly that subject, field and value. A banner never
 proves a CVE; no tool emits a CVE field.
 
+## Desktop console
+
+`desktop/` is a read-only native window (Go and Fyne, no browser and
+no web server) over one recorded run: typed tools, the authorized
+boundary with the policy kernel at the centre, proposals, claims,
+event log, evidence and report. It is a separate module, so the core
+stays standard library only, and it runs no tools and calls no model.
+A run records only the scope hash, so the scope file is supplied
+again and accepted only when its hash matches. Build and usage:
+[desktop/README.md](desktop/README.md).
+
 ## Explicit limits — not yet done
 
 - **No OS enforcement yet.** Application checks can be bypassed by bugs.
