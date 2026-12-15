@@ -7,3 +7,5 @@ type extensions struct{}
 func (a *App) openExtensions() error { return nil }
 
 func (a *App) taskView(id string) any { return nil }
+
+func (a *App) extensionHandlers(h map[string]Handler) {}

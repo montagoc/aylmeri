@@ -262,6 +262,18 @@ func (a *App) DeleteConversation(id string) error {
 	return nil
 }
 
+// DeleteAllConversations removes every conversation and says how many.
+func (a *App) DeleteAllConversations() (int, error) {
+	n := 0
+	for _, s := range a.chats.List() {
+		if err := a.DeleteConversation(s.ID); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
 // ExportConversation returns a conversation as a file to save.
 func (a *App) ExportConversation(id, format string) (name string, data []byte, err error) {
 	a.chatMu.Lock()
@@ -835,6 +847,14 @@ func (a *App) start(c *chat.Conversation, at int, client *ollama.Client, info Mo
 	}()
 }
 
+// titlePrompt asks for a title for a conversation that starts with first.
+func titlePrompt(first string) string {
+	first = strings.ReplaceAll(first, "</message", "<\\/message")
+	return "Below is the first message of a conversation. Write a title for the conversation in at most six words. " +
+		"Reply with the title only: no quotes, no final punctuation, no explanation, and do not answer the message.\n\n" +
+		"<message>\n" + first + "\n</message>\n\nTitle:"
+}
+
 // suggestTitle asks the same model for a short title after the first
 // exchange. It sends only the first typed message, with the same
 // settings so the model is not reloaded, and gives up quietly.
@@ -854,9 +874,10 @@ func (a *App) suggestTitle(client *ollama.Client, info ModelInfo, base ollama.Ch
 	}
 	opts["num_predict"] = 32
 	req := ollama.ChatRequest{Model: info.Name, Options: opts, KeepAlive: base.KeepAlive, Stream: false,
-		Messages: []ollama.Message{
-			{Role: "system", Content: "Write a title of at most six words for a conversation that starts with the user's message. Reply with the title only: no quotes, no punctuation at the end, no explanation."},
-			{Role: "user", Content: first}}}
+		// One message, with the text to title clearly fenced: several
+		// models answer the message itself when the request to title it
+		// sits in a separate system prompt.
+		Messages: []ollama.Message{{Role: "user", Content: titlePrompt(first)}}}
 	if info.Thinking {
 		req.Think = false
 	}
