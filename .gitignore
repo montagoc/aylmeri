@@ -1,0 +1,8 @@
+/aylmeri
+/runs/
+*.test
+*.out
+.env
+.env.*
+/desktop/aylmeri-desktop
+/desktop/desktop

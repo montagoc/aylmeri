@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "name": "example-loopback",
+  "authorization": "REPLACE with your written authorization note or reference; shorten the window to your run",
+  "not_before": "2026-12-15T00:00:00Z",
+  "not_after": "2027-12-15T00:00:00Z",
+  "targets": [
+    "127.0.0.1"
+  ],
+  "ports": [
+    22,
+    80,
+    443
+  ],
+  "tools": [
+    "lab_inventory",
+    "tcp_connect",
+    "http_get",
+    "tls_certificate",
+    "read_evidence"
+  ],
+  "budgets": {
+    "max_tool_calls": 20,
+    "max_model_calls": 24,
+    "max_output_bytes": 16384,
+    "tool_timeout_ms": 3000,
+    "min_tool_interval_ms": 250
+  }
+}
