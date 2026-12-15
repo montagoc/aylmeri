@@ -14,12 +14,14 @@ let staged = [];        // attachments waiting to be sent
 let scroller, column, composerNote, textarea, sendBtn, stagedRow, problemSlot, jumpBtn, headEl;
 let stick = true;       // follow the answer as it is written
 let waitTimer = null;
+let taskMode = false;   // the composer is in Task mode for this screen
 const unsub = [];
 
 export const chatView = {
   title: 'Chat',
   async mount(main, params = {}) {
     host = main;
+    taskMode = false;
     staged = params.attach ? [...params.attach] : [];
     if (params.id) {
       try { conv = await call('chat.get', { id: params.id }); }
@@ -31,7 +33,7 @@ export const chatView = {
     draw();
     unsub.push(on('chat.stream', onStream), on('chat.done', onDone), on('chat.title', onTitle),
       subscribe('models', paintNote), subscribe('sel', paintNote), subscribe('files.dropped', (paths) => attachPaths(paths)),
-      subscribe('task.changed', onTaskChanged), subscribe('chat.stage', (views) => addStaged(views)));
+      on('task.changed', onTaskChanged), subscribe('chat.stage', (views) => addStaged(views)));
     textarea && textarea.focus();
   },
   unmount() {
@@ -261,8 +263,14 @@ function drawComposer() {
       ...extras.attachMenu((views) => addStaged(views)),
     ]);
   });
+  const composerApi = {
+    conv: () => conv,
+    setConv: (c) => { conv = c; publish('inspector'); },
+    taskMode: () => taskMode,
+    setTaskMode: (v) => { taskMode = !!v; paintSend(); paintNote(); },
+  };
   const box = el('div', { class: 'composer' }, stagedRow, textarea,
-    el('div', { class: 'bar' }, attach, extras.composerTools(() => conv, (c) => { conv = c; draw(); }), el('span', { class: 'grow' }),
+    el('div', { class: 'bar' }, attach, extras.composerTools(composerApi), el('span', { class: 'grow' }),
       el('span', { class: 'hint', text: 'Enter to send · Shift+Enter for a new line' }), sendBtn));
   paintSend();
   return el('div', { class: 'composer-wrap' }, problemSlot, box, composerNote);
@@ -276,8 +284,8 @@ function grow() {
 function paintSend() {
   if (!sendBtn) return;
   const busy = conv && conv.streaming;
-  set(sendBtn, icon(busy ? 'stop' : 'send', busy ? 13 : 16));
-  sendBtn.title = busy ? 'Stop (Esc)' : 'Send (Enter)';
+  set(sendBtn, icon(busy ? 'stop' : taskMode ? 'play' : 'send', busy ? 13 : 16));
+  sendBtn.title = busy ? 'Stop (Esc)' : taskMode ? 'Run task (Enter)' : 'Send (Enter)';
   sendBtn.setAttribute('aria-label', sendBtn.title);
   sendBtn.classList.toggle('primary', !busy);
 }
@@ -291,7 +299,10 @@ function paintNote() {
     if (S.models && !S.models.problem && S.sel.model) composerNote.append(icon('alert', 13), S.sel.model + ' is not on the connected server. Choose another model.');
     return;
   }
-  if (m.location === 'ollama-cloud') {
+  if (taskMode) {
+    composerNote.classList.add('task-mode');
+    composerNote.append(icon('shield', 13), extras.taskNote ? extras.taskNote(conv) : 'Task mode');
+  } else if (m.location === 'ollama-cloud') {
     composerNote.classList.add('cloud');
     composerNote.append(icon('cloud', 13), 'Cloud model: your messages are sent to Ollama’s servers. Attached material is only sent if you agree.');
   } else {
@@ -347,7 +358,7 @@ async function consentDialog(need) {
   return dialog({
     title: 'Send this material to a cloud model?', icon: 'cloud',
     body: el('div', { class: 'col' },
-      el('p', { text: need.model + ' runs on Ollama’s servers, outside this computer. If you continue, the following from this conversation is sent there:' }),
+      el('p', { text: need.model + ' runs on Ollama’s servers, outside this computer. If you continue, the following is sent there:' }),
       list,
       el('p', { class: 'muted', text: 'Your typed messages are sent to this model either way. Your answer covers this conversation only, and you can take it back in the panel on the right.' })),
     actions: [
@@ -363,11 +374,20 @@ async function send(consent = false) {
   const text = textarea.value;
   if (!text.trim() && !staged.length) return;
   if (conv && conv.streaming) return;
+  if (taskMode && !text.trim()) { showProblem({ title: 'Describe the task first', detail: 'A task needs a sentence saying what the model should find out.' }); return; }
+  const scopeId = taskMode ? (extras.scopeForSend ? extras.scopeForSend(conv) : (conv && conv.scope) || '') : '';
+  if (taskMode && !scopeId) {
+    showProblem({ title: 'Choose a scope first', detail: 'A task can only run inside a scope: the hosts, ports, tools and time window you are authorized for.', fix: 'Use the scope button beside the message box.' });
+    return;
+  }
   clear(problemSlot);
   sendBtn.disabled = true;
   try {
-    const res = await call('chat.send', { conversation: conv ? conv.id : '', model: S.sel.model, connection: S.sel.connection,
-      text, attachments: staged.map(a => a.id), consent });
+    const res = taskMode
+      ? await call('task.start', { conversation: conv ? conv.id : '', model: S.sel.model, connection: S.sel.connection, scope: scopeId,
+        text, attachments: staged.map(a => a.id), consent })
+      : await call('chat.send', { conversation: conv ? conv.id : '', model: S.sel.model, connection: S.sel.connection,
+        text, attachments: staged.map(a => a.id), consent });
     if (res.need_consent) {
       const answer = await consentDialog(res.need_consent);
       if (answer === true) return await send(true);

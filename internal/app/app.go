@@ -52,6 +52,9 @@ type App struct {
 	pullMu sync.Mutex
 	pulls  map[string]context.CancelFunc
 
+	taskMu    sync.Mutex
+	liveTasks map[string]*liveTask
+
 	ext extensions
 }
 
@@ -83,7 +86,7 @@ func New(opt Options) (*App, error) {
 		ctx: ctx, cancel: cancel, migration: migration,
 		live: map[string]*liveChat{}, staged: map[string]chat.Attachment{},
 		modelCache: map[string]cachedModels{}, showCache: map[string]ollama.Details{},
-		pulls: map[string]context.CancelFunc{}}
+		pulls: map[string]context.CancelFunc{}, liveTasks: map[string]*liveTask{}}
 	a.recoverInterrupted()
 	if err := a.openExtensions(); err != nil {
 		cancel()

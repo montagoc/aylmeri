@@ -61,7 +61,7 @@ function draw() {
   const found = outside.filter(t => t.installed).length;
   const head = el('div', { class: 'view-head' },
     el('h1', { text: 'Tools' }),
-    el('span', { class: 'sub', text: outside.length ? found + ' of ' + outside.length + ' outside tools found on this computer' : '' }),
+    el('span', { class: 'sub', text: outside.length ? found + ' of ' + outside.length + ' outside tools found' : '' }),
     el('span', { class: 'grow' }),
     segmented([{ value: 'all', label: 'All' }, { value: 'installed', label: 'Installed' }, { value: 'reads', label: 'Works with Aylmeri' }], filter, (v) => { filter = v; setUI('tools.filter', v); paint(); }),
     searchInput('Search tools', debounce((v) => { query = v; paint(); }, 120), { value: query, style: { width: '200px' } }));

@@ -1,171 +1,222 @@
 # Aylmeri
 
-A bounded local-AI lab harness in Go. The core is standard library only.
+Aylmeri is a Linux desktop AI workspace for cybersecurity work and for
+learning security with local models. It is a normal installed desktop
+application: chat with the models an Ollama server offers (on this
+computer, a private server you run, or Ollama's cloud), bring in scan
+output and logs as evidence, build a host inventory from what was
+actually reported, run explicitly authorized assessment tasks inside a
+scope you write, and write evidence-backed reports.
 
-An Aylmeri jess is a falconry restraint in two pieces: a grommeted anklet
-that stays on, and a removable strap threaded through it. That is the
-architecture. The anklet is a policy kernel in reviewed Go: human-authored
-scope (an authorization note in JSON, not a cryptographic signature),
-typed tools, budgets and deterministic verification. The strap is an
-editable layer of prompt, guidance and model settings that humans may swap
-offline. The model proposes; code decides.
+Built as the companion application for *The Ultimate BlackArch Linux
+Book*, local-AI edition. The name is a working name and is not legally
+cleared. Licensed under Apache-2.0; version 0.4.0.
 
-Built for *The Ultimate BlackArch Linux Book*, local-AI edition. The name
-is the working project name and is not legally cleared.
+The model proposes. Aylmeri's Go code decides what is allowed and
+records what happened. You make the decisions.
 
-## Try it with no model and no lab
+## Install and run
+
+Requirements on Linux: Go 1.25 or newer (1.27 used here), `pkg-config`,
+WebKitGTK 4.1 (`webkit2gtk-4.1`, 2.54 used here), and Ollama if you want
+to chat with a model. No Node, Wails CLI or browser is needed.
 
 ```sh
-go test ./...
+./install.sh          # builds and installs to ~/.local; updates in place
+# find "Aylmeri" in your application menu, or run:
+~/.local/bin/aylmeri-desktop
+./uninstall.sh        # removes the program; your data is kept
+```
+
+`./install.sh --no-build` installs the existing `build/` binaries;
+`PREFIX` and `DESTDIR` work for staged packaging. The installer writes
+the binary, icons and a Freedesktop `.desktop` entry, and calls
+`update-desktop-database` / `gtk-update-icon-cache` when available.
+
+Data follows the XDG base directories:
+
+| Purpose | Location |
+| --- | --- |
+| Settings | `$XDG_CONFIG_HOME/aylmeri/preferences.json` (default `~/.config`) |
+| Conversations, evidence, tasks, scopes, reports | `$XDG_DATA_HOME/aylmeri` |
+| Window state and debug log | `$XDG_STATE_HOME/aylmeri` |
+| Cache | `$XDG_CACHE_HOME/aylmeri` |
+
+Set `AYLMERI_HOME=/absolute/path` to keep all four under one folder for
+a scratch profile. Secrets (Ollama cloud API keys or tokens for a private
+server) are stored in the desktop keyring through Secret Service, never
+in the preferences file.
+
+## First launch
+
+The setup guide checks whether Ollama is running, explains what it is,
+lets you add a connection, lists the models the server reports, explains
+where each one runs (this computer, private server, Ollama cloud), and
+helps you pick a model for conversation. That is all a first
+conversation needs: no scope, no assessment, no configuration file. A
+fresh profile starts genuinely empty — no sample hosts, findings or
+conversations.
+
+## What is in the application
+
+- **Chat** — the default workspace. Streaming answers, multiple
+  persistent conversations, search, rename, delete, export Markdown or
+  JSON, model switching, stop, answer again, Markdown and highlighted
+  code, file and image attachments, evidence and host-record
+  attachments, context-window use, and clear recovery from connection
+  errors. The model picker lists every model the server reports, not an
+  allowlist; embedding-only models are marked and not offered for chat.
+- **Hosts** — an inventory built only from evidence and task records.
+  Table, address-range grouping and traceroute-path views; selecting a
+  host separates what tools reported, what a tool guessed and what a
+  model concluded, each with its source. Hundreds of hosts stay
+  responsive; nothing is inferred or invented.
+- **Tools** — Aylmeri's own typed actions, the outside tools whose output
+  it can parse (Nmap XML/grepable, masscan JSON, Nessus `.nessus`,
+  Nuclei JSONL), and a catalogue of security tools with honest install
+  status and limits. Aylmeri never runs outside tools and a model cannot
+  ask it to.
+- **Evidence** — import files (native file dialog or drag-and-drop),
+  paste text, or receive raw tool output from tasks. Originals are kept
+  unchanged with SHA-256, source path, import time, detected tool, parsed
+  data and parse errors. Annotate, rename, verify the stored copy, save a
+  copy, and discuss an item with a model (as Aylmeri read it, or as the
+  original text, wrapped as untrusted data). Formats: Nmap XML and
+  grepable, masscan JSON, Nessus XML, Nuclei JSONL, JSON/JSONL, CSV, XML,
+  logs, configuration and plain text; any other file is kept with its
+  hash.
+- **Reports** — an editor for executive summary, scope, methodology,
+  observations, findings with evidence references, risk, remediation,
+  limitations and annotations. Every finding with no evidence reference
+  is exported as an unverified interpretation. Exports to Markdown, a
+  self-contained HTML page, and a PDF (written by Go, no external
+  converter). Drafts can be created from a recorded task or from
+  imported evidence. The same screen compares two imported assessments:
+  new and no-longer-reported hosts, newly open and closed ports, changed
+  services, new and resolved findings, and line differences for text and
+  configuration files.
+- **History** — every task with its status, model, scope, statistics,
+  findings matched to recorded observations, full event timeline, and an
+  integrity check (hash chain, stored artifacts and claims). Recorded
+  tasks can be replayed through the loop again as a new record, and a
+  report can be drafted from any task.
+- **Settings** — General, AI and Models (connections, model list and
+  details, download/remove/unload, chat and task inference defaults,
+  per-model settings), Appearance (system/light/dark theme, density, text
+  size, code wrapping), Tools, Scope and Approvals, Privacy and Storage,
+  Advanced (debug log, layout reset, self-test, settings export, file
+  locations), and About.
+
+## Scopes and tasks
+
+A scope is a small JSON file you write in the scope editor or the
+Settings screen: name, authorization note, validity window, targets
+(IP addresses or CIDRs only — no hostnames, so DNS cannot move a target
+out of scope), ports, built-in tools, and limits (tool calls, model
+calls, output bytes, timeout, minimum interval).
+
+In the chat composer, choose a scope and switch from **Chat** to
+**Task**. Each task then runs in recorded steps:
+
+1. The model proposes one typed action (or a final set of claims).
+2. Aylmeri checks it in Go against the scope — window, target, port,
+   tool, limits and argument shape. Denials are recorded with a
+   plain-language reason and fix and never reach the network.
+3. If approvals are on, the action waits in the conversation for an
+   explicit **Allow once** or **Reject**, bound to a hash of the scope,
+   instructions, sequence and exact action. Anything else fails closed.
+4. One of five built-in tools runs: `scope_summary` and `read_evidence`
+   read only; `tcp_connect`, `http_get` and `tls_certificate` make one
+   probe to a scoped target. Raw bytes are stored with their SHA-256 hash.
+5. The model's final claims must each copy one recorded observation
+   (subject, field, value and evidence ID) or the verifier rejects them.
+6. Progress, approvals, denials, evidence and findings appear inline in
+   the conversation and in full in History.
+
+A task can be stopped at any time. The model never decides what is
+allowed; prompts and tool output cannot widen the scope; no shell, free
+form command or elevated privilege exists in the action set.
+
+## Ollama connections and cloud models
+
+- Connections can be local (`http://127.0.0.1:11434`), a private server
+  on a hostname/address (HTTP or HTTPS), or Ollama cloud
+  (`https://ollama.com`) using an API key stored in the keyring. Extra
+  request headers are supported for a reverse proxy; an `Authorization`
+  header is refused there and must use the token field.
+- Every model is labelled on screen with where it runs: on-device,
+  private server, or Ollama cloud. Cloud models can be switched off
+  globally in Settings.
+- Typed messages go to the model you chose. Attached files, evidence,
+  host records, task results and a task's scope are **not** sent to a
+  cloud model until you explicitly agree for that conversation; the
+  consent is shown in the inspector and can be taken back. Aylmeri never
+  falls back from a local model to a cloud model.
+- Capability discovery uses `/api/tags` and `/api/show`: tools, vision,
+  thinking and embedding-only are reported plainly. Tasks use structured
+  output on local models and tool calling (or JSON) on cloud models.
+
+## Command line
+
+The same core works headless for scripts and diagnostics:
+
+```sh
 go build -o aylmeri ./cmd/aylmeri
-./aylmeri benchmark            # policy allow/deny suite
-./aylmeri scenarios            # full-loop suite with a scripted model
-./aylmeri demo -out runs/demo
-./aylmeri verify -run runs/demo
-./aylmeri trajectory -run runs/demo
-./aylmeri report -run runs/demo
+./aylmeri check-scope scope.json
+./aylmeri task -scope scope.json -task "Identify the scoped services." -model MODEL [-approve] [-allow-cloud]
+./aylmeri history
+./aylmeri verify <task-dir>
+./aylmeri timeline <task-dir>
+./aylmeri report <task-dir> [-out file.md]
+./aylmeri replay <task-dir> [-out new-dir]
+./aylmeri models
+./aylmeri selftest        # scope validation suite + scripted task-loop suite
+./aylmeri paths
 ```
 
-`demo` runs the real loop against a local TCP banner server and a scripted
-mock of Ollama's native API: one in-scope tool call, raw evidence recorded,
-one typed claim citing the evidence ID it was actually given, deterministic
-verification. `scenarios` replays thirteen scripted runs through the same
-loop: hostile banners, malformed output, fabricated claims, repeat loops,
-exhausted budgets, operator approvals and rejections, URL smuggling and
-context compaction. Each one is checked against the event log, never
-against the model's word.
-
-## Run it against a local model
-
-Ollama must be on a loopback IP literal. `harness/settings.json` ships
-with a placeholder model name, not a recommendation: set a model you
-have inspected and installed locally. `./aylmeri models` lists what
-Ollama serves. Copy `examples/scope.json`, replace the authorization
-note, and shorten its window to your run:
+## Build and test
 
 ```sh
-./aylmeri validate-scope -scope scope.json
-./aylmeri run -scope scope.json -out runs/lab1 -approve \
-  -task "Identify the scoped services from evidence only."
-./aylmeri runs
+go vet ./... && go test -race -count=1 ./...
+cd desktop && go vet -tags desktop,production,webkit2_41 . && cd ..
+go build -tags desktop,production,webkit2_41 -o build/aylmeri-desktop ./desktop
 ```
 
-`-approve` asks at the terminal before every action the kernel allows.
-`replay -run runs/lab1 -out runs/lab1-replay` feeds a recorded run's
-model outputs back through the loop, with no model attached.
+`go test -race` covers the scope validator, task loop, Ollama client,
+evidence parsers, host inventory, tool catalogue, report rendering and
+comparison, and the application service layer including end-to-end task
+approval, out-of-scope refusal (proven against a loopback listener that
+receives no connection) and report export. The self-test in Settings
+runs the embedded scope and scenario suites as a diagnostic; its results
+are never stored as history.
 
-## Desktop workstation
+The desktop window is an embedded WebKitGTK view (Wails v2) that loads
+only assets built into the binary: no listening port, no browser, strict
+CSP, and model/evidence text is parsed in Go before it reaches the
+screen. Go remains the deterministic application and execution layer.
 
-`desktop/` is a native window (Go and Fyne: no browser, no web server)
-and the main way to use Aylmeri. It has seven screens:
+## Explicit limits
 
-- **Mission Control** starts a run and streams every event as it lands.
-- **Run library** opens, verifies and replays past runs.
-- **Run viewer** shows the boundary graph, trajectory, stats, evidence and report.
-- **Scope builder** validates a scope as you type.
-- **Models** shows what Ollama serves and refuses cloud models.
-- **Harness** edits the strap.
-- **Benchmarks** runs both suites.
+- **No OS-level isolation yet.** Scope checks are application code, not a
+  network namespace or firewall. A bug could bypass them. For stronger
+  assurance run authorized tasks from an environment you control and
+  consider OS network policy as defense in depth.
+- **No DNS targets.** Scopes accept IP addresses and CIDRs only.
+- **No state-changing tools.** The action set is five read-only or
+  single-probe tools; there are no exploit, brute-force, credential or
+  arbitrary-command actions.
+- **No secret redaction in evidence.** Do not import credentials; any
+  file imported is stored as-is and can be attached to a conversation.
+- **The hash chain is not a signature.** It detects casual alteration;
+  it does not prove who produced a record.
+- **The tool catalogue is provisional** until checked against the book's
+  manuscript: it lists tools installed here and BlackArch tools referenced
+  in the companion material, with what Aylmeri can honestly do with each.
+- **X11 and other distributions** are unverified; this build is tested on
+  Wayland (Hyprland) and XWayland is the only X11 route on this machine.
+- **Cloud inference** requires an Ollama API key; Aylmeri never sends a
+  request to a cloud model without the user choosing one and consenting
+  where attached material is involved.
 
-It is a separate module, so the core stays standard library only. Build
-and usage: [desktop/README.md](desktop/README.md).
-
-## What it does
-
-- **Scope as JSON**: validity window, authorization note, IP literals and
-  CIDRs only (no hostnames, so no DNS to rebind), ports, tools, budgets
-  and a minimum tool interval. Each run keeps a copy, accepted on reopen
-  only when its hash matches the one recorded at run start.
-- **Policy kernel in code**: fail-closed decisions, effect classes, no
-  shell, no free-form flags or target files, and `http_get` paths are
-  validated origin-form paths only. Repeating a tool whose answer cannot
-  change (the inventory, or re-reading the same evidence) is denied
-  without spending budget. Tool output is untrusted data; a hostile
-  banner cannot widen the boundary.
-- **Narrow typed tools**: `lab_inventory`, `tcp_connect` with a bounded
-  banner read, `http_get` with redirects denied and output capped,
-  `tls_certificate` (recorded, never trusted), `read_evidence`. No tool
-  is meant to change state, though a TCP connection can be logged and a
-  badly designed server can act on a GET, so scope targets accordingly.
-  No exploit, credential, brute-force, MCP, subagent or editable-script
-  tool exists.
-- **Local models only**: Ollama's native API on loopback. Before anything
-  is written, the model is checked: one Ollama serves from another host
-  (a "cloud" model) is refused, because loopback is not proof of
-  locality.
-- **Structured proposals**: each run sends Ollama a JSON schema built from
-  its scope, with one variant per allowed tool and that tool's required
-  fields, and ports and literal targets as enums. Malformed output is fed
-  back once, with the parse error; transport and 5xx errors back off and
-  retry. Every attempt is recorded as a `model_call` event with tokens,
-  timings and a hash of the raw output.
-- **Operator approval, narrowing only**: an optional approver sees each
-  action *after* the kernel allows it, bound to a hash of the scope,
-  harness, sequence number and action. It can approve once or reject. A
-  denial never reaches it, and an error, a panic or a closed window
-  counts as "not approved".
-- **Verifier feedback**: if a final answer's claims fail verification,
-  the reasons go back to the model once before the run is marked
-  "verification failed".
-- **Bounded context**: long observations are pruned to head and tail
-  with the evidence ID kept. Past 80% of the context window less the
-  output cap, the
-  middle of the conversation becomes a deterministic digest built from
-  the store, not from the model. Each turn ends with the remaining
-  budgets; repeated identical proposals draw an advisory.
-- **Evidence store**: hash-chained `events.jsonl` (not an OS append-only
-  file), content-addressed raw artifacts, typed observations, structured
-  claims citing evidence IDs, a deterministic verifier, a canonical
-  one-line-per-event trajectory, and a Markdown report that adds no
-  facts of its own. Run status (complete, verification failed, failed,
-  cancelled, incomplete) is derived from the log.
-- **Editable layer**: `harness/system.md`, `guidance.md`, `settings.json`
-  (model, context, temperature, seed, token cap, thinking on or off),
-  loaded once, validated, hashed into the run, frozen for that run.
-- **Data-driven suites**: `benchmarks/tasks.json` (fresh kernel per task,
-  allow/deny expectations) and `benchmarks/scenarios.json` (scripted
-  model, real tools against local listeners, expectations on the log).
-  Both are embedded, so they run from any directory.
-
-A claim is supported only when a cited artifact exists and an observation
-extracted from it has exactly that subject, field and value. A banner never
-proves a CVE; no tool emits a CVE field.
-
-Several of these ideas were adapted, not copied, from two open harnesses:
-google-research/harness2 (validation feedback, fingerprints, trajectories,
-budget ledgers) and deepseek-ai/deepseek-harness (record and replay,
-fail-closed approvals, telemetry, pruning and compaction, repeat guards).
-
-## Explicit limits — not yet done
-
-- **No OS enforcement yet.** Application checks can be bypassed by bugs.
-  The book build pairs this with a network namespace or nftables
-  default-deny, an unprivileged user, read-only code mounts and egress
-  canaries before every run. None of that is in this repository.
-- **No DNS.** IP literals only. Hostnames need pinned resolution, every
-  A/AAAA answer checked, redirects re-authorized.
-- **No tools meant to change state.** The approval flow exists and binds
-  each decision to one action hash, but nothing here needs more than
-  observation. A state-changing tool would also need an expiry on each
-  approval.
-- **No secrets handling beyond exclusion.** Credentials must never enter
-  prompts, arguments or evidence; redacted exports are future work.
-- **The hash chain is not a signature.** It detects casual alteration.
-- **Measured on one machine.** One laptop (16 GB laptop GPU) with one
-  local 55B Q4 model: valid JSON on every call once the schema was in
-  place, about 50–57 tokens per second, complete runs with every claim
-  verified in 16–28 seconds against loopback lab services. Other models,
-  context sizes and real lab networks are unmeasured.
-- **No offline harness refinement yet.** Record, replay and the scenario
-  suite are the groundwork. The protocol is designed (frozen kernel,
-  resettable tasks, no-change always eligible, human diff review) but
-  not implemented.
-
-Authorized, isolated labs only. If you do not have written authorization
-for a target, it does not go in the scope file.
-
-## Status and license
-
-Early, published for the book's lab build; version 0.3.0. Expect breaking
-changes. Licensed under the Apache License, Version 2.0. See
-[LICENSE](LICENSE).
+If you do not have written authorization for a target, it does not go in
+the scope file.

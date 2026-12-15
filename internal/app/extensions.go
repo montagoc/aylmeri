@@ -32,10 +32,12 @@ func (a *App) openExtensions() error {
 	return nil
 }
 
-func (a *App) taskView(id string) any { return nil }
-
 func (a *App) extensionHandlers(h map[string]Handler) {
 	a.evidenceHandlers(h)
 	a.hostHandlers(h)
 	a.toolHandlers(h)
+	a.scopeHandlers(h)
+	a.taskHandlers(h)
+	a.reportHandlers(h)
+	a.selftestHandlers(h)
 }

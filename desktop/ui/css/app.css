@@ -163,8 +163,8 @@ select.select { appearance: none; padding-right: 26px;
 .switch[aria-checked="true"] { background: var(--accent); }
 .switch[aria-checked="true"]::after { transform: translateX(14px); }
 
-.segmented { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--r-md); overflow: hidden; }
-.segmented button { height: calc(var(--row) - 2px); padding: 0 var(--s3); border: 0; background: transparent; color: var(--text-2); border-right: 1px solid var(--border-strong); }
+.segmented { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--border-strong); border-radius: var(--r-md); overflow: hidden; }
+.segmented button { height: calc(var(--row) - 2px); padding: 0 var(--s3); border: 0; background: transparent; color: var(--text-2); border-right: 1px solid var(--border-strong); white-space: nowrap; }
 .segmented button:last-child { border-right: 0; }
 .segmented button:hover { background: var(--hover); color: var(--text); }
 .segmented button[aria-pressed="true"] { background: var(--selected); color: var(--text); font-weight: 600; }

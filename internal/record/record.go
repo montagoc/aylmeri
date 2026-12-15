@@ -588,9 +588,25 @@ func DescribeEvent(e Event) (tag, line string) {
 		}
 		_ = json.Unmarshal(e.Payload, &p)
 		return "ALLOW", fmt.Sprintf("allowed by the scope: tool call %d of %d", p.ToolCalls, p.MaxToolCalls)
-	case "scope_denied", "tool_error", "task_failed", "verification_failed", "task_cancelled":
+	case "scope_denied":
+		var d struct {
+			Error string `json:"error"`
+			Code  string `json:"code"`
+			Why   string `json:"why"`
+			Fix   string `json:"fix"`
+		}
+		_ = json.Unmarshal(e.Payload, &d)
+		line := Clip(d.Error, 300)
+		if d.Why != "" {
+			line += " — " + Clip(d.Why, 240)
+		}
+		if d.Fix != "" {
+			line += " Fix: " + Clip(d.Fix, 240)
+		}
+		return "DENY", line
+	case "tool_error", "task_failed", "verification_failed", "task_cancelled":
 		_ = json.Unmarshal(e.Payload, &errPayload)
-		tag := map[string]string{"scope_denied": "DENY", "tool_error": "TOOL ERROR",
+		tag := map[string]string{"tool_error": "TOOL ERROR",
 			"task_failed": "FAILED", "verification_failed": "UNVERIFIED",
 			"task_cancelled": "CANCELLED"}[e.Kind()]
 		return tag, Clip(errPayload.Error, 300)

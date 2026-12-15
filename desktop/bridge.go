@@ -265,6 +265,48 @@ func (b *Bridge) local() map[string]func(json.RawMessage) (any, error) {
 			}
 			return b.app.SetToolPath(in.ID, path)
 		},
+		"reports.export": func(raw json.RawMessage) (any, error) {
+			in, err := decode[struct {
+				ID     string `json:"id"`
+				Format string `json:"format"`
+			}](raw)
+			if err != nil {
+				return nil, err
+			}
+			name, data, err := b.app.ExportReport(in.ID, in.Format)
+			if err != nil {
+				return nil, err
+			}
+			return b.saveAs("Export report", name, data)
+		},
+		"task.reveal": func(raw json.RawMessage) (any, error) {
+			in, err := decode[struct {
+				ID string `json:"id"`
+			}](raw)
+			if err != nil {
+				return nil, err
+			}
+			dir, err := b.app.TaskDir(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, exec.Command("xdg-open", dir).Start()
+		},
+		"settings.export": func(json.RawMessage) (any, error) {
+			data, err := safeio.ReadLimited(b.paths.Preferences(), 1<<20)
+			if err != nil {
+				return nil, err
+			}
+			return b.saveAs("Save a copy of settings", "aylmeri-settings.json", data)
+		},
+		"dialog.scopeFile": func(json.RawMessage) (any, error) {
+			path, err := runtime.OpenFileDialog(b.ctx, runtime.OpenDialogOptions{Title: "Open a scope file",
+				Filters: []runtime.FileFilter{{DisplayName: "Scope JSON", Pattern: "*.json"}}})
+			if err != nil || path == "" {
+				return nil, err
+			}
+			return b.app.ScopeFromFile(path)
+		},
 		"chat.export": func(raw json.RawMessage) (any, error) {
 			in, err := decode[struct {
 				ID     string `json:"id"`

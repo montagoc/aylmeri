@@ -108,7 +108,13 @@ export function dialog({ title, body, actions = [], wide = false, icon: ic, dism
     for (const a of actions) {
       const b = el('button', { class: 'btn ' + (a.kind || '') + (a.left ? ' left' : ''), text: a.label,
         on: { click: async () => {
-          if (a.run) { b.disabled = true; let keep; try { keep = await a.run(); } finally { b.disabled = false; } if (keep === false) return; }
+          if (a.run) {
+            b.disabled = true; let keep;
+            try { keep = await a.run(); } finally { b.disabled = false; }
+            if (keep === false) return;
+            // A run that produces a value closes the dialog with it.
+            if (keep !== undefined && keep !== true) { close(keep); return; }
+          }
           close(a.value === undefined ? a.label : a.value);
         } } });
       if (a.focus) focusEl = b;

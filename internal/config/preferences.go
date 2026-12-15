@@ -134,7 +134,10 @@ type Preferences struct {
 	ToolPaths map[string]string `json:"tool_paths,omitempty"`
 
 	// Scope and Approvals
-	RequireApproval bool `json:"require_approval"`
+	RequireApproval    bool `json:"require_approval"`
+	ScopeValidityHours int  `json:"scope_validity_hours"`
+	TaskMaxToolCalls   int  `json:"task_max_tool_calls"`
+	TaskMaxModelCalls  int  `json:"task_max_model_calls"`
 
 	// Privacy and Storage
 	AllowCloud bool `json:"allow_cloud"`
@@ -155,7 +158,8 @@ func Defaults() Preferences {
 		Task:             TaskSettings{Context: 16384, Temperature: 0.1, Seed: 42, MaxTokens: 1024},
 		GenerateTitles:   true,
 		Theme:            "system", Density: "comfortable", FontScale: 1, CodeWrap: false,
-		RequireApproval: true, AllowCloud: true,
+		RequireApproval: true, ScopeValidityHours: 24, TaskMaxToolCalls: 20, TaskMaxModelCalls: 24,
+		AllowCloud: true,
 	}
 }
 
@@ -197,6 +201,12 @@ func (p *Preferences) Validate() error {
 	}
 	if !seen[p.ActiveConnection] {
 		p.ActiveConnection = p.Connections[0].ID
+	}
+	if p.ScopeValidityHours < 1 || p.ScopeValidityHours > 720 {
+		return fmt.Errorf("the default scope validity window must be between 1 and 720 hours")
+	}
+	if p.TaskMaxToolCalls < 1 || p.TaskMaxToolCalls > 1000 || p.TaskMaxModelCalls < 1 || p.TaskMaxModelCalls > 1000 {
+		return fmt.Errorf("the task limits must be between 1 and 1000")
 	}
 	if err := p.Chat.Validate(); err != nil {
 		return err
