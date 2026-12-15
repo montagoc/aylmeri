@@ -20,7 +20,7 @@ export const chatView = {
   title: 'Chat',
   async mount(main, params = {}) {
     host = main;
-    staged = [];
+    staged = params.attach ? [...params.attach] : [];
     if (params.id) {
       try { conv = await call('chat.get', { id: params.id }); }
       catch (e) { conv = null; toastProblem(e); }
@@ -31,7 +31,7 @@ export const chatView = {
     draw();
     unsub.push(on('chat.stream', onStream), on('chat.done', onDone), on('chat.title', onTitle),
       subscribe('models', paintNote), subscribe('sel', paintNote), subscribe('files.dropped', (paths) => attachPaths(paths)),
-      subscribe('task.changed', onTaskChanged));
+      subscribe('task.changed', onTaskChanged), subscribe('chat.stage', (views) => addStaged(views)));
     textarea && textarea.focus();
   },
   unmount() {
@@ -81,6 +81,7 @@ function draw() {
   host.append(el('div', { class: 'chat' }, headEl, scroller, jumpBtn, drawComposer()));
   paintMessages();
   paintNote();
+  paintStaged();
   publish('inspector');
   stick = true; toBottom();
 }

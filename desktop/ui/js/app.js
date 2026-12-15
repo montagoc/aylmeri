@@ -7,6 +7,7 @@ import { modelButton, rememberModel } from './models.js';
 import { chatView, exportConversation, deleteConversation } from './chat.js';
 import { settingsView } from './settings.js';
 import { runOnboarding } from './onboarding.js';
+import './workspace.js';
 import { extras } from './extras.js';
 
 const root = document.getElementById('app');
@@ -369,6 +370,7 @@ function onKey(e) {
   const k = e.key.toLowerCase();
   if (document.querySelector('.scrim')) return; // a dialog is open
   if (e.key === 'Escape' && view === chatView && !document.querySelector('.menu')) { chatView.command('stop'); return; }
+  if (e.key === 'Escape' && view && view.back && !document.querySelector('.menu') && !/^(input|textarea|select)$/i.test(e.target.tagName)) { if (view.back()) e.preventDefault(); return; }
   if (e.key === 'F2' && view === chatView && !/^(input|textarea)$/i.test(e.target.tagName)) { e.preventDefault(); return command('rename'); }
   if (!mod) return;
   const map = { n: 'new', u: 'attach', e: 'export', k: 'search', q: 'quit', '/': 'shortcuts', '=': 'zoom-in', '+': 'zoom-in', '-': 'zoom-out', '0': 'zoom-reset' };

@@ -370,3 +370,29 @@ func TestStoreReadsTextInBoundsAndRefusesOddFiles(t *testing.T) {
 		t.Fatalf("%d folders left behind", len(entries))
 	}
 }
+
+func TestDigestRepeatsTheFileAndStopsAtTheLimit(t *testing.T) {
+	r := Parse("scan.xml", []byte(nmapXML))
+	it := Item{Name: "scan.xml", Format: r.Format, Size: int64(len(nmapXML)), SHA256: strings.Repeat("a", 64), Parsed: r.Parsed, ParseErrors: r.Errors}
+	if !it.HasDigest() {
+		t.Fatal("a parsed scan has a digest")
+	}
+	text, cut := it.Digest(1 << 20)
+	for _, want := range []string{"Host 192.0.2.10 (web.example.test) up MAC 00:00:5E:00:53:01 (Example Corp)", "  22/tcp open ssh OpenSSH 9.6 (protocol 2.0)",
+		"operating system guess by the tool, 96% by the tool's own estimate: Linux 5.15 - 6.8", "to 192.0.2.10, hop 1: 192.0.2.1", "not a network map", "Not read: "} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("digest lacks %q:\n%s", want, text)
+		}
+	}
+	if cut {
+		t.Fatal("the digest was cut although it fits")
+	}
+	short, cut := it.Digest(300)
+	if !cut || len(short) > 300 || !strings.HasSuffix(short, "\n") {
+		t.Fatalf("short digest: %d bytes, cut=%v", len(short), cut)
+	}
+	plain := Item{Name: "notes.txt", Format: FormatText, Parsed: &Parsed{Summary: "x"}}
+	if plain.HasDigest() {
+		t.Fatal("plain text has nothing to digest")
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -227,6 +228,43 @@ func (b *Bridge) local() map[string]func(json.RawMessage) (any, error) {
 			views, problems := b.app.AttachFiles(paths)
 			return map[string]any{"attachments": views, "problems": problems}, nil
 		},
+		"dialog.importEvidence": func(json.RawMessage) (any, error) {
+			paths, err := runtime.OpenMultipleFilesDialog(b.ctx, runtime.OpenDialogOptions{Title: "Import evidence"})
+			if err != nil || len(paths) == 0 {
+				return nil, err
+			}
+			return b.app.ImportEvidence(paths), nil
+		},
+		"evidence.saveCopy": func(raw json.RawMessage) (any, error) {
+			in, err := decode[struct {
+				ID string `json:"id"`
+			}](raw)
+			if err != nil {
+				return nil, err
+			}
+			name, src, err := b.app.EvidenceOriginal(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			dst, err := runtime.SaveFileDialog(b.ctx, runtime.SaveDialogOptions{Title: "Save a copy of the original", DefaultFilename: name, CanCreateDirectories: true})
+			if err != nil || dst == "" {
+				return "", err
+			}
+			return dst, copyFile(src, dst)
+		},
+		"dialog.toolPath": func(raw json.RawMessage) (any, error) {
+			in, err := decode[struct {
+				ID string `json:"id"`
+			}](raw)
+			if err != nil {
+				return nil, err
+			}
+			path, err := runtime.OpenFileDialog(b.ctx, runtime.OpenDialogOptions{Title: "Choose the program"})
+			if err != nil || path == "" {
+				return nil, err
+			}
+			return b.app.SetToolPath(in.ID, path)
+		},
 		"chat.export": func(raw json.RawMessage) (any, error) {
 			in, err := decode[struct {
 				ID     string `json:"id"`
@@ -257,4 +295,30 @@ func (b *Bridge) saveAs(title, name string, data []byte) (string, error) {
 		return "", fmt.Errorf("the file could not be saved: %w", err)
 	}
 	return path, nil
+}
+
+// copyFile writes a private copy of src at dst through a temporary
+// file, so a failed copy leaves nothing half-written behind.
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return fmt.Errorf("the original could not be opened: %w", err)
+	}
+	defer in.Close()
+	tmp, err := os.CreateTemp(filepath.Dir(dst), ".aylmeri-copy-*")
+	if err != nil {
+		return fmt.Errorf("the copy could not be created: %w", err)
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := io.Copy(tmp, in); err != nil {
+		tmp.Close()
+		return fmt.Errorf("the copy could not be written: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp.Name(), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), dst)
 }

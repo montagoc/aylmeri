@@ -60,6 +60,7 @@ func (p Paths) Preferences() string   { return filepath.Join(p.Config, "preferen
 func (p Paths) Instructions() string  { return filepath.Join(p.Config, "instructions") }
 func (p Paths) Conversations() string { return filepath.Join(p.Data, "conversations") }
 func (p Paths) Evidence() string      { return filepath.Join(p.Data, "evidence") }
+func (p Paths) HostNotes() string     { return filepath.Join(p.Data, "hosts", "notes.json") }
 func (p Paths) Tasks() string         { return filepath.Join(p.Data, "tasks") }
 func (p Paths) Scopes() string        { return filepath.Join(p.Data, "scopes") }
 func (p Paths) Reports() string       { return filepath.Join(p.Data, "reports") }
