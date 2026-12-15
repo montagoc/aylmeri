@@ -1,6 +1,7 @@
 package viewmodel
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -137,6 +138,39 @@ func TestLoadRealRun(t *testing.T) {
 	}
 	if len(m.Tools) != 5 || inScope != 2 {
 		t.Errorf("tools = %d in scope %d", len(m.Tools), inScope)
+	}
+}
+
+func TestLoadRunUsesVerifiedScopeCopy(t *testing.T) {
+	ctx := context.Background()
+	h, err := aylmeri.LoadHarness("../../../harness")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runDir := filepath.Join(t.TempDir(), "demo")
+	approve := aylmeri.ApproverFunc(func(context.Context, aylmeri.ApprovalRequest) (aylmeri.Decision, error) {
+		return aylmeri.AllowedOnce, nil
+	})
+	if _, err := aylmeri.DemoWith(ctx, aylmeri.RunConfig{OutDir: runDir, Harness: h, Approver: approve}); err != nil {
+		t.Fatal(err)
+	}
+	m, err := LoadRun(runDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Status != aylmeri.StatusComplete || m.Approval != "operator" || m.Stats.ModelCalls != 2 ||
+		!strings.Contains(m.Trajectory, "[DECIDED] allowed-once") {
+		t.Fatalf("live-run model wrong: status=%q approval=%q stats=%+v", m.Status, m.Approval, m.Stats)
+	}
+	if m.Proposals[0].Status != "Observation recorded" {
+		t.Fatalf("approved proposal status %q", m.Proposals[0].Status)
+	}
+	// A widened copy is refused, never shown as the boundary.
+	path := filepath.Join(runDir, "scope.json")
+	data, _ := os.ReadFile(path)
+	_ = os.WriteFile(path, []byte(strings.Replace(string(data), `"ports":[`, `"ports":[1,`, 1)), 0o600)
+	if _, err := LoadRun(runDir); err == nil {
+		t.Fatal("tampered scope copy accepted")
 	}
 }
 

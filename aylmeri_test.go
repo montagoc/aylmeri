@@ -211,9 +211,12 @@ func TestOllamaLoopbackOnlyAndMalformedRetries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	action, _, used, err := model.Propose(context.Background(), nil, 3)
-	if err != nil || action.Tool != "lab_inventory" || calls != 3 || used != 3 {
-		t.Fatalf("retries: %+v calls=%d err=%v", action, calls, err)
+	p, err := model.Propose(context.Background(), nil, 3)
+	if err != nil || p.Action.Tool != "lab_inventory" || calls != 3 || len(p.Calls) != 3 {
+		t.Fatalf("retries: %+v calls=%d err=%v", p.Action, calls, err)
+	}
+	if p.Calls[0].Valid || p.Calls[0].Error == "" || !p.Calls[2].Valid {
+		t.Fatalf("model calls not recorded honestly: %+v", p.Calls)
 	}
 }
 
@@ -361,7 +364,7 @@ func TestNoProxyOrModelRedirect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := model.Propose(context.Background(), nil, 3); err == nil || targetHits != 1 {
+	if _, err := model.Propose(context.Background(), nil, 3); err == nil || targetHits != 1 {
 		t.Fatalf("model redirect followed: err=%v hits=%d", err, targetHits)
 	}
 }

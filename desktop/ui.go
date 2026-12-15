@@ -12,8 +12,10 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"github.com/montagoc/aylmeri"
 	"github.com/montagoc/aylmeri/desktop/internal/viewmodel"
 )
 
@@ -25,6 +27,7 @@ import (
 
 type console struct {
 	win      fyne.Window
+	app      *app
 	model    *viewmodel.Model
 	selected int
 	detail   *fyne.Container
@@ -75,6 +78,15 @@ func truncate(s string, n int) string {
 type columnsLayout struct{ left, right float32 }
 
 func (l columnsLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
+	if size.Width < 1000 {
+		// Narrow (a tiled window): stack both rails in one column so the
+		// centre keeps a readable width.
+		rail, top := float32(290), size.Height*0.6
+		place(objects[0], 0, 0, rail, top)
+		place(objects[2], 0, top, rail, size.Height-top)
+		place(objects[1], rail, 0, size.Width-rail, size.Height)
+		return
+	}
 	left, right := l.left, l.right
 	if size.Width < 1180 {
 		left, right = 210, 300
@@ -86,7 +98,7 @@ func (l columnsLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 }
 
 func (l columnsLayout) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(1020, 620)
+	return fyne.NewSize(640, 480)
 }
 
 func (c *console) build() fyne.CanvasObject {
@@ -124,32 +136,23 @@ func (c *console) header() fyne.CanvasObject {
 		window = s.NotBefore.Local().Format("2006-01-02 15:04") + " to " +
 			s.NotAfter.Local().Format("2006-01-02 15:04 MST")
 	}
-	title := []fyne.CanvasObject{
-		text("Aylmeri", 25, colText, fyne.TextStyle{Bold: true}),
-		text("  "+s.Name, 16, colText, fyne.TextStyle{Bold: true}),
-	}
+	name := widget.NewLabel(s.Name)
+	name.TextStyle = fyne.TextStyle{Bold: true}
+	name.SizeName = theme.SizeNameSubHeadingText
+	name.Truncation = fyne.TextTruncateEllipsis
+	status, statusCol := m.Status, runStatusColor(m.Status)
 	if m.Demo {
-		title = append(title,
-			text("  Synthetic demo", 14, colBrassHi, fyne.TextStyle{Bold: true}))
+		status, statusCol = "Synthetic demo", colBrassHi
 	}
-	ring := canvas.NewCircle(color.Transparent)
-	ring.StrokeColor = colBrass
-	ring.StrokeWidth = 2
-	dot := canvas.NewCircle(colBrassHi)
-	mark := container.NewGridWrap(fyne.NewSize(34, 34),
-		container.NewStack(ring,
-			container.New(layout.NewCustomPaddedLayout(11, 11, 11, 11), dot)))
-	left := container.NewHBox(mark, container.NewVBox(
-		container.NewHBox(title...),
-		container.NewHBox(
-			text(state, 13, stateCol, fyne.TextStyle{Bold: true}),
-			text(truncate(fmt.Sprintf("· %s · %s · %s · %s",
-				window, targets, portText, s.Authorization), 118),
-				13, colMuted, fyne.TextStyle{}),
-		),
-	))
+	details := widget.NewLabel(fmt.Sprintf("· %s · %s · %s · %s", window, targets, portText, s.Authorization))
+	details.Importance = widget.LowImportance
+	details.Truncation = fyne.TextTruncateEllipsis
+	left := container.NewVBox(
+		container.NewBorder(nil, nil, nil, text(status, 14, statusCol, fyne.TextStyle{Bold: true}), name),
+		container.NewBorder(nil, nil, text(state, 13, stateCol, fyne.TextStyle{Bold: true}), nil, details),
+	)
 	counts := m.Counts()
-	open := widget.NewButton("Open run…", c.openRun)
+	open := widget.NewButtonWithIcon("", theme.FolderOpenIcon(), c.openRun)
 	right := container.NewHBox(
 		stat("Proposals", strconv.Itoa(counts.Proposals),
 			fmt.Sprintf("model limit %d", s.Budgets.MaxModelCalls), colBrass),
@@ -159,7 +162,7 @@ func (c *console) header() fyne.CanvasObject {
 			fmt.Sprintf("%d denied", counts.Denied), colSage),
 		open,
 	)
-	bar := container.NewBorder(nil, nil, left, right)
+	bar := container.NewBorder(nil, nil, nil, right, left)
 	return panel(colPanel, container.NewBorder(nil, widget.NewSeparator(), nil, nil,
 		container.New(layout.NewCustomPaddedLayout(10, 10, 18, 18), bar)))
 }
@@ -233,6 +236,8 @@ func (c *console) centre() fyne.CanvasObject {
 	graphArea := container.NewBorder(top, nil, nil, nil,
 		container.New(layout.NewCustomPaddedLayout(6, 12, 20, 20), g))
 	tabs := container.NewAppTabs(
+		container.NewTabItem("Trajectory", c.trajectory()),
+		container.NewTabItem("Stats", c.stats()),
 		container.NewTabItem("Event log", c.eventLog()),
 		container.NewTabItem("Evidence", c.evidence()),
 		container.NewTabItem("Report", container.NewVScroll(
@@ -286,15 +291,14 @@ func (c *console) evidence() fyne.CanvasObject {
 func (c *console) rightRail() fyne.CanvasObject {
 	rows := []fyne.CanvasObject{c.detail, widget.NewSeparator(),
 		subheading("Proposals"),
-		muted("Every recorded model action, with the event that followed it. " +
-			"The store records denials, not allow decisions."),
+		muted("Every recorded model action, with the kernel's and the operator's decision."),
 	}
 	for _, p := range c.model.Proposals {
 		col := color.Color(colMuted)
 		switch p.Status {
-		case "Denied", "Tool error recorded":
+		case "Denied", "Tool error recorded", "Operator rejected", "Operator cancelled", "Approval unavailable", "Claims rejected":
 			col = colClay
-		case "Observation recorded", "Claims recorded":
+		case "Observation recorded", "Claims recorded", "Allowed", "Approved":
 			col = colSage
 		}
 		name := mono(viewmodel.DescribeAction(p.Action), widget.MediumImportance)
@@ -370,12 +374,18 @@ func (c *console) refreshDetail() {
 	c.detail.Refresh()
 }
 
-// openRun asks for the run directory and then its scope file, in
-// that order, because a run cannot be displayed honestly without
-// the scope whose hash it recorded.
+// openRun asks for a run directory. A run that carries a verified
+// scope copy opens directly; an older one asks for its scope file,
+// because a run cannot be displayed honestly without the scope whose
+// hash it recorded.
 func (c *console) openRun() {
 	dialog.ShowFolderOpen(func(dir fyne.ListableURI, err error) {
 		if err != nil || dir == nil {
+			return
+		}
+		if m, lerr := viewmodel.LoadRun(dir.Path()); lerr == nil {
+			c.model, c.selected = m, 0
+			c.app.navigate("viewer")
 			return
 		}
 		dialog.ShowFileOpen(func(file fyne.URIReadCloser, err error) {
@@ -390,7 +400,65 @@ func (c *console) openRun() {
 				return
 			}
 			c.model, c.selected = model, 0
-			c.win.SetContent(c.build())
+			c.app.navigate("viewer")
 		}, c.win)
 	}, c.win)
+}
+
+func runStatusColor(status string) color.Color {
+	switch status {
+	case aylmeri.StatusComplete:
+		return colSage
+	case aylmeri.StatusIncomplete, aylmeri.StatusCancelled:
+		return colBrassHi
+	}
+	return colClay
+}
+
+func (c *console) trajectory() fyne.CanvasObject {
+	t := c.model.Trajectory
+	if t == "" {
+		t = "No trajectory: the synthetic demo is not a recorded run."
+	}
+	grid := widget.NewTextGridFromString(t)
+	copyBtn := widget.NewButtonWithIcon("Copy", theme.ContentCopyIcon(), func() {
+		c.win.Clipboard().SetContent(c.model.Trajectory)
+	})
+	return container.NewBorder(padded(6, container.NewHBox(
+		muted("One line per recorded event. Tool output is untrusted; clips are marked."),
+		layout.NewSpacer(), copyBtn)), nil, nil, nil, container.NewScroll(padded(10, grid)))
+}
+
+func (c *console) stats() fyne.CanvasObject {
+	st := c.model.Stats
+	if c.model.Demo {
+		return padded(16, muted("Stats are derived from a recorded run's model_call and tool events. "+
+			"Open a run to see them."))
+	}
+	row := func(k, v string) fyne.CanvasObject {
+		return container.NewGridWithColumns(2, muted(k), mono(v, widget.MediumImportance))
+	}
+	ms := func(d time.Duration) string { return d.Round(time.Millisecond).String() }
+	grid := container.NewVBox(
+		subheading("Model"),
+		row("Model calls", fmt.Sprintf("%d (%d valid, %d invalid)", st.ModelCalls, st.ValidCalls, st.InvalidCalls)),
+		row("Tokens", fmt.Sprintf("%d prompt → %d output", st.PromptTokens, st.OutputTokens)),
+		row("Decode rate", fmt.Sprintf("%.1f tok/s", st.TokensPerSecond())),
+		row("Model time", ms(st.ModelTime)),
+		widget.NewSeparator(), subheading("Kernel and operator"),
+		row("Proposals", strconv.Itoa(st.Proposals)),
+		row("Allowed / denied", fmt.Sprintf("%d / %d", st.Allowed, st.Denied)),
+		row("Approved / not approved", fmt.Sprintf("%d / %d", st.Approved, st.NotApproved)),
+		row("Advisories · compactions", fmt.Sprintf("%d · %d", st.Advisories, st.Compactions)),
+		widget.NewSeparator(), subheading("Tools and evidence"),
+		row("Tool runs (errors)", fmt.Sprintf("%d (%d)", st.ToolRuns, st.ToolErrors)),
+		row("Tool time", ms(st.ToolTime)),
+		row("Observations", strconv.Itoa(st.Observations)),
+		row("Claims supported", fmt.Sprintf("%d of %d", st.Supported, st.Claims)),
+		widget.NewSeparator(),
+		row("Wall time", ms(st.Wall)),
+		row("Status", c.model.Status+" "+c.model.StatusDetail),
+		row("Approval mode", c.model.Approval),
+	)
+	return container.NewVScroll(padded(16, grid))
 }

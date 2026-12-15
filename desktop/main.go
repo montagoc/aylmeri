@@ -1,20 +1,23 @@
-// Command aylmeri-desktop is the read-only operator console: a
-// native desktop window over one recorded run and the scope file
-// whose hash that run recorded. It runs no tools, calls no model,
-// makes no network connections and serves no page. With no flags it shows a
-// clearly labelled synthetic demo.
+// Command aylmeri-desktop is the Aylmeri operator workstation: a
+// native window (Go and Fyne, no browser, no web server, no WebView)
+// for running the bounded loop against a local model, approving
+// actions, and reviewing, verifying and replaying recorded runs.
+//
+// The kernel lives in the core and nothing here can widen it: the
+// console starts runs through aylmeri.Run, answers approvals that can
+// only narrow, and displays what the event log records.
 package main
 
 import (
 	"flag"
 	"fmt"
 	"os"
-	"time"
+	"path/filepath"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/app"
+	fyneapp "fyne.io/fyne/v2/app"
 
-	"github.com/montagoc/aylmeri/desktop/internal/viewmodel"
+	"github.com/montagoc/aylmeri"
 )
 
 func main() {
@@ -24,38 +27,60 @@ func main() {
 	}
 }
 
+func defaultWorkspace() string {
+	if env := os.Getenv("AYLMERI_HOME"); env != "" {
+		return env
+	}
+	if dir, err := os.UserHomeDir(); err == nil {
+		return filepath.Join(dir, ".local", "share", "aylmeri")
+	}
+	return "aylmeri-workspace"
+}
+
 func run(args []string) error {
 	fs := flag.NewFlagSet("aylmeri-desktop", flag.ContinueOnError)
-	runDir := fs.String("run", "", "recorded run directory (needs -scope)")
-	scopePath := fs.String("scope", "", "scope JSON file the run recorded (needs -run)")
+	workspace := fs.String("workspace", defaultWorkspace(), "workspace folder: harness/, scopes/, runs/, benchmarks/")
+	ollama := fs.String("ollama", "http://127.0.0.1:11434", "loopback Ollama endpoint")
+	runDir := fs.String("run", "", "open this recorded run in the viewer")
+	scopePath := fs.String("scope", "", "scope file for a run recorded before 0.3 (with -run)")
+	start := fs.String("screen", "live", "first screen: live, runs, viewer, scopes, models, harness, bench")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 {
 		return fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
-	if (*runDir == "") != (*scopePath == "") {
-		return fmt.Errorf("-run and -scope go together: a run records only " +
-			"the scope hash, so the scope file must be supplied and matched")
+	if *scopePath != "" && *runDir == "" {
+		return fmt.Errorf("-scope needs -run")
+	}
+	root, err := filepath.Abs(*workspace)
+	if err != nil {
+		return err
+	}
+	ws, err := aylmeri.InitWorkspace(root)
+	if err != nil {
+		return fmt.Errorf("workspace %s: %w", root, err)
+	}
+	if _, err := aylmeri.NewOllama(*ollama, aylmeri.Settings{}); err != nil {
+		return err
 	}
 
-	model := viewmodel.Demo(time.Now())
-	if *runDir != "" {
-		loaded, err := viewmodel.Load(*runDir, *scopePath)
-		if err != nil {
-			return err
-		}
-		model = loaded
-	}
-
-	a := app.NewWithID("io.github.montagoc.aylmeri")
-	a.Settings().SetTheme(newTheme())
-	win := a.NewWindow("Aylmeri")
-	c := &console{win: win, model: model}
-	win.SetContent(c.build())
-	win.Resize(fyne.NewSize(1440, 900))
+	fa := fyneapp.NewWithID("io.github.montagoc.aylmeri")
+	fa.Settings().SetTheme(newTheme())
+	win := fa.NewWindow("Aylmeri")
+	a := newApp(fa, win, ws, *ollama)
+	win.SetContent(a.build())
+	win.Resize(fyne.NewSize(1500, 940))
 	win.CenterOnScreen()
-
+	switch {
+	case *runDir != "":
+		a.openRunWithScope(*runDir, *scopePath)
+	default:
+		a.navigate(*start)
+	}
+	win.SetMaster()
+	fa.Lifecycle().SetOnStarted(a.settle)
 	win.ShowAndRun()
+	a.shutdown()
 	return nil
 }

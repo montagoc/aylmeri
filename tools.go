@@ -26,8 +26,14 @@ func Execute(ctx context.Context, s *Scope, store *Store, a Action) ([]byte, []O
 	case "lab_inventory":
 		raw := []byte(fmt.Sprintf("scope=%s\ntargets=%s\nports=%v\ntools=%s\n",
 			s.Name, strings.Join(s.Targets, ","), s.Ports, strings.Join(s.Tools, ",")))
+		ports := make([]string, len(s.Ports))
+		for i, p := range s.Ports {
+			ports[i] = strconv.Itoa(p)
+		}
 		return raw, []Observation{{Kind: "inventory", Subject: s.Name, Fields: map[string]string{
 			"targets": strings.Join(s.Targets, ","),
+			"ports":   strings.Join(ports, ","),
+			"tools":   strings.Join(s.Tools, ","),
 		}}}, nil
 
 	case "read_evidence":

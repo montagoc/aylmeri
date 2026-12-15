@@ -19,11 +19,18 @@ type Benchmark struct {
 	} `json:"tasks"`
 }
 
+// RunBenchmark runs the suite in the file at path.
 func RunBenchmark(path string) (passed, total int, lines []string, err error) {
 	data, err := readLimited(path, 256<<10)
 	if err != nil {
 		return 0, 0, nil, err
 	}
+	return RunBenchmarkData(data)
+}
+
+// RunBenchmarkData runs a suite already in memory, such as the shipped
+// one from DefaultFile("benchmarks/tasks.json").
+func RunBenchmarkData(data []byte) (passed, total int, lines []string, err error) {
 	var b Benchmark
 	if err := decodeStrict(data, 256<<10, &b); err != nil {
 		return 0, 0, nil, err

@@ -65,9 +65,16 @@ type Kernel struct {
 	Now       func() time.Time
 	toolCalls int
 	lastTool  time.Time
+	// seen holds deterministic observe actions already authorized: their
+	// result cannot change, so a repeat only spends budget. Denying it
+	// narrows the boundary and never widens it.
+	seen map[string]bool
 }
 
 func NewKernel(s *Scope) *Kernel { return &Kernel{Scope: s, Now: time.Now} }
+
+// ToolCalls is how many tool actions this kernel has authorized.
+func (k *Kernel) ToolCalls() int { return k.toolCalls }
 
 func (k *Kernel) Authorize(a Action) error {
 	if a.Type != "tool" || len(a.Claims) != 0 {
@@ -127,6 +134,17 @@ func (k *Kernel) Authorize(a Action) error {
 		if a.Path != "" || a.Evidence != "" {
 			return fmt.Errorf("tool %q takes no path or evidence", a.Tool)
 		}
+	}
+	if spec.Effect == "observe" {
+		key := a.Tool + "\x00" + a.Evidence
+		if k.seen[key] {
+			return fmt.Errorf("%s already ran with these arguments and its result cannot change; "+
+				"use the evidence already recorded", a.Tool)
+		}
+		if k.seen == nil {
+			k.seen = map[string]bool{}
+		}
+		k.seen[key] = true
 	}
 	k.toolCalls++
 	k.lastTool = now

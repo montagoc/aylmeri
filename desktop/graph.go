@@ -101,7 +101,6 @@ func (g *graph) CreateRenderer() fyne.WidgetRenderer {
 	r.ring.StrokeColor = color.NRGBA{R: 0xc9, G: 0x9a, B: 0x4a, A: 0x59}
 	r.ring.StrokeWidth = 1
 	r.ringTag = text("written scope", 12, colBrass, fyne.TextStyle{Bold: true})
-	r.ringTag.Alignment = fyne.TextAlignCenter
 	for i := 0; i < g.shown(); i++ {
 		t := g.targets[i]
 		link := canvas.NewLine(color.NRGBA{R: 0xc9, G: 0x9a, B: 0x4a, A: 0x4d})
@@ -199,7 +198,7 @@ func (r *graphRenderer) Layout(size fyne.Size) {
 	cx, cy := w/2, h/2
 	rx, ry := w*0.36, h*0.34
 	place(r.ring, cx-rx, cy-ry, rx*2, ry*2)
-	place(r.ringTag, cx-90, cy-ry-24, 180, 18)
+	place(r.ringTag, 16, 8, 180, 18) // its own band: nodes start below it
 
 	n := r.g.shown()
 	node := fyne.NewSize(176, 82)
@@ -223,7 +222,7 @@ func (r *graphRenderer) Layout(size fyne.Size) {
 		x := cx + rx*float32(math.Cos(angle)) - node.Width/2
 		y := cy + ry*float32(math.Sin(angle)) - node.Height/2
 		x = min(max(x, 14), w-node.Width-14)
-		y = min(max(y, 14), h-node.Height-14)
+		y = min(max(y, 32), h-node.Height-14)
 		r.g.rects = append(r.g.rects, fyne.NewPos(x, y))
 		r.links[i].Position1 = fyne.NewPos(cx, cy)
 		r.links[i].Position2 = fyne.NewPos(x+node.Width/2, y+node.Height/2)

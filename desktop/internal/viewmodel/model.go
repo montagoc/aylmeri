@@ -40,6 +40,11 @@ type Model struct {
 	Events       []EventView
 	Evidence     []EvidenceView
 	Report       string
+	Trajectory   string
+	Stats        aylmeri.Stats
+	Status       string
+	StatusDetail string
+	Approval     string
 
 	toolErrorEvidence []string
 }
@@ -63,10 +68,11 @@ type ProposalView struct {
 	Seq    int
 	Time   time.Time
 	Action aylmeri.Action
-	// Status is one of "Denied", "Observation recorded",
-	// "Tool error recorded", "Claims recorded" or
-	// "No result recorded". It is never "Allowed": the store does
-	// not record an allow decision.
+	// Status is the last recorded decision or result for the action:
+	// "Allowed", "Awaiting approval", "Approved", "Operator rejected",
+	// "Operator cancelled", "Approval unavailable", "Denied",
+	// "Observation recorded", "Tool error recorded", "Claims rejected",
+	// "Claims recorded" or "No result recorded".
 	Status string
 	Detail string
 }
@@ -100,7 +106,7 @@ type EvidenceView struct {
 // to the scope's budget limits without claiming budget usage.
 type Counts struct {
 	Events, Proposals, Denied, Observations, ToolErrors int
-	Claims, Supported                                   int
+	Claims, Supported, Allowed, NotApproved             int
 }
 
 func (m *Model) Counts() Counts {
@@ -112,6 +118,8 @@ func (m *Model) Counts() Counts {
 			c.Denied++
 		case "Tool error recorded":
 			c.ToolErrors++
+		case "Operator rejected", "Operator cancelled", "Approval unavailable":
+			c.NotApproved++
 		}
 	}
 	for _, cl := range m.Claims {
@@ -130,6 +138,7 @@ type runStarted struct {
 	Model         string           `json:"model"`
 	Settings      aylmeri.Settings `json:"settings"`
 	Task          string           `json:"task"`
+	Approval      string           `json:"approval"`
 }
 
 // Display limits. The core bounds a real run far below these (at most
@@ -194,6 +203,30 @@ func Load(runDir, scopePath string) (*Model, error) {
 	if err != nil {
 		return nil, err
 	}
+	store, err := openChecked(runDir)
+	if err != nil {
+		return nil, err
+	}
+	return fromStore(runDir, store, scope)
+}
+
+// LoadRun opens a run that carries its own scope copy (runs recorded
+// by 0.3 and later). The copy is accepted only when its hash equals
+// the hash run_started recorded; otherwise the caller must supply the
+// original scope file through Load.
+func LoadRun(runDir string) (*Model, error) {
+	store, err := openChecked(runDir)
+	if err != nil {
+		return nil, err
+	}
+	scope, err := store.RecordedScope()
+	if err != nil {
+		return nil, err
+	}
+	return fromStore(runDir, store, scope)
+}
+
+func openChecked(runDir string) (*aylmeri.Store, error) {
 	// Refuse a symlinked or oversized event log, and a symlinked
 	// artifacts directory, before the core reads anything.
 	if info, err := os.Lstat(filepath.Join(runDir, "events.jsonl")); err != nil ||
@@ -206,10 +239,10 @@ func Load(runDir, scopePath string) (*Model, error) {
 		info.Mode()&os.ModeSymlink != 0 {
 		return nil, fmt.Errorf("artifacts is a symlink")
 	}
-	store, err := aylmeri.OpenStore(runDir)
-	if err != nil {
-		return nil, err
-	}
+	return aylmeri.OpenStore(runDir)
+}
+
+func fromStore(runDir string, store *aylmeri.Store, scope *aylmeri.Scope) (*Model, error) {
 	if err := store.VerifyChain(); err != nil {
 		return nil, fmt.Errorf("refusing to display this run: %w", err)
 	}
@@ -240,6 +273,11 @@ func Load(runDir, scopePath string) (*Model, error) {
 	m.Task = clean(started.Task, 1024)
 	m.Started = events[0].Time
 	m.Report = cleanText(store.Report(), 100000, true)
+	m.Trajectory = cleanText(store.Trajectory(), 200000, true)
+	m.Stats = store.Stats()
+	m.Status, m.StatusDetail = store.Status()
+	m.StatusDetail = clean(m.StatusDetail, 512)
+	m.Approval = clean(started.Approval, 32)
 	m.Evidence = evidenceViews(m, store)
 	return m, nil
 }
@@ -324,6 +362,56 @@ func build(scope *aylmeri.Scope, events []aylmeri.Event,
 				Detail: "No denial, observation or error followed this proposal."})
 			open = len(m.Proposals) - 1
 			summary = "proposed " + DescribeAction(a)
+		case "policy_allowed":
+			if open >= 0 {
+				m.Proposals[open].Status = "Allowed"
+				m.Proposals[open].Detail = "The kernel authorized it; no result recorded yet."
+			}
+			summary = "kernel authorized the action"
+		case "approval_asked":
+			if open >= 0 {
+				m.Proposals[open].Status = "Awaiting approval"
+				m.Proposals[open].Detail = "Allowed by the kernel; waiting for the operator."
+			}
+			summary = "operator approval requested"
+		case "approval_decided":
+			var d struct {
+				Decision string `json:"decision"`
+				Error    string `json:"error"`
+			}
+			_ = json.Unmarshal(e.Payload, &d)
+			switch d.Decision {
+			case string(aylmeri.AllowedOnce):
+				if open >= 0 {
+					m.Proposals[open].Status = "Approved"
+					m.Proposals[open].Detail = "Allowed by the kernel and approved once by the operator."
+				}
+			case string(aylmeri.Rejected):
+				settle("Operator rejected", "Allowed by the kernel; the operator rejected it, so it never ran.")
+			case string(aylmeri.Cancelled):
+				settle("Operator cancelled", "The run was stopped while this action waited for approval.")
+			default:
+				settle("Approval unavailable", "No valid approval was given, so it never ran. "+d.Error)
+			}
+			summary = "operator decision: " + d.Decision
+		case "model_call":
+			var c aylmeri.ModelCall
+			_ = json.Unmarshal(e.Payload, &c)
+			verdict := "valid"
+			if !c.Valid {
+				verdict = "invalid: " + c.Error
+			}
+			summary = fmt.Sprintf("model call %d · %d→%d tokens · %d ms · %s",
+				c.Attempt, c.PromptTokens, c.OutputTokens, c.DurationMS, verdict)
+		case "claims_rejected":
+			var d struct {
+				Errors []string `json:"errors"`
+			}
+			_ = json.Unmarshal(e.Payload, &d)
+			settle("Claims rejected", fmt.Sprintf("The verifier returned %d claim(s) to the model.", len(d.Errors)))
+			_, summary = aylmeri.DescribeEvent(e)
+		case "tool_executed", "guard_advisory", "context_compacted", "run_failed", "run_cancelled":
+			_, summary = aylmeri.DescribeEvent(e)
 		case "policy_denied":
 			var d deniedPayload
 			if err := json.Unmarshal(e.Payload, &d); err != nil {
