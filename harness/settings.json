@@ -1,7 +1,0 @@
-{
-  "model": "replace-with-your-local-model",
-  "context": 16384,
-  "temperature": 0.1,
-  "seed": 42,
-  "max_tokens": 1024
-}
