@@ -99,5 +99,4 @@ for a target, it does not go in the scope file.
 ## Status and license
 
 Early MVP, published for the book's lab build. Expect breaking changes.
-No license has been granted yet: the code is public to read, but reuse
-rights are not granted until a license file appears here.
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE).
