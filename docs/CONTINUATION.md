@@ -3,13 +3,25 @@
 The single place that says where the redesign stands. Update it in the same change as the work
 it describes. A new session should be able to resume from this file alone.
 
-Last updated: 2026-12-15, start of Phase 2.
+Last updated: 2026-12-15, Phases 2 to 4 done, Phase 5 (security workspaces) starting.
 
 ## Where things stand
 
 - **Phase 1 (discovery) is complete.**
-- **Implementation is under way on branch `redesign`** (cut from `mvp-go` at `92a33fa`). The
-  pull request to `main` is opened once the new shell runs; it is never merged by the agent.
+- **Implementation is under way on branch `redesign`** (cut from `mvp-go` at `92a33fa`), pushed
+  to `origin/redesign`. The pull request to `main` is opened at the end; it is never merged by
+  the agent.
+- **What exists and has been run on this machine:** the core split into packages, the desktop
+  application (shell, chat, settings, setup guide) on an embedded web view, and a per-user
+  install with a menu entry. Chat was exercised against the local model: streaming, stop,
+  answer again, attachments, title suggestion, rename, search, the cloud consent prompt (which
+  sent nothing), light and dark themes, a narrow window, quit and restart.
+- **What does not exist yet:** Evidence, Hosts, Tools, tasks from the interface, approvals,
+  History, Reports, `docs/DESIGN.md`, the rewritten README and SECURITY, the after-screenshots.
+- **Installed on the owner's machine:** `~/.local/bin/aylmeri` and `aylmeri-desktop`, the menu
+  entry and icons. The owner's 0.3 workspace was moved forward by the app on first launch; a
+  copy from before is at `~/.local/share/aylmeri-0.3-backup-2026-12-15.tar.gz`. The setup guide
+  in the real profile was left for the owner to complete.
 
 ## Decisions (owner, 2026-12-15)
 
@@ -37,7 +49,7 @@ Last updated: 2026-12-15, start of Phase 2.
 | `docs/spike/` | Done. WebKitGTK render test and its screenshot |
 | `docs/DESIGN.md` | Not started. Design system: tokens, components, themes |
 | `docs/screenshots/after/` | Not started |
-| `README.md`, `desktop/README.md`, `SECURITY.md` | To be rewritten for the new product in Phase 6 |
+| `README.md`, `SECURITY.md` | To be rewritten for the new product in Phase 6. They still describe 0.3 |
 
 ## Checklist
 
@@ -53,31 +65,37 @@ Last updated: 2026-12-15, start of Phase 2.
 ### Phase 2: product architecture
 - [x] Owner decisions 1 to 3
 - [x] Branch `redesign` from `mvp-go`
-- [ ] Split the core into packages: `scope`, `tools`, `evidence`, `ollama`, `task`, `chat`,
-      `hosts`, `report`, `config`, and an application service layer the interface calls
-- [ ] Rename to the new vocabulary in code, events (with a reader for 0.3 event names) and CLI
+- [x] Split the core into packages: `safeio`, `action`, `tools`, `scope`, `record`, `task`,
+      `ollama`, `config`, `chat`, `render`, and `app`, the service layer the interface calls
+      (`evidence`, `hosts`, `catalog`, `report` come with Phase 5)
+- [x] Rename to the new vocabulary in code, events (with a reader for 0.3 event names) and CLI
 - [ ] `docs/DESIGN.md`: tokens, type scale, spacing, components, dark, light and system themes
 
 ### Phase 3: desktop foundation
-- [ ] Prove the interface bridge builds and runs here with no extra toolchain
-- [ ] Application shell: navigation, central workspace, inspector, status bar, menu, shortcuts,
-      command palette
-- [ ] Preferences store in the XDG config directory; window and panel state in the state
+- [x] Prove the interface bridge builds and runs here with no extra toolchain
+- [x] Application shell: navigation, central workspace, inspector, status bar, menu, shortcuts
+- [ ] Command palette
+- [x] Preferences store in the XDG config directory; window and panel state in the state
       directory
-- [ ] Settings: General, AI and Models, Appearance, Tools, Scope and Approvals, Privacy and
-      Storage, Advanced, About
-- [ ] Onboarding: detect Ollama, explain it, connect, discover models, local and cloud, choose
-- [ ] Desktop entry, icon, install, update and uninstall script; validated from the app menu
-- [ ] Migration of the existing `~/.local/share/aylmeri` workspace, nothing deleted
+- [x] Settings: General, AI and Models, Appearance, Privacy and Storage, Advanced, About
+- [ ] Settings: Tools, and Scope and Approvals (arrive with those workspaces)
+- [x] Onboarding: detect Ollama, explain it, connect, discover models, local and cloud, choose
+- [x] Desktop entry, icon, install, update and uninstall script; launched through the entry
+      with `gtk-launch` (the menu itself was not clicked by hand)
+- [x] Migration of the existing `~/.local/share/aylmeri` workspace, nothing deleted (all eight
+      files compared by hash before and after)
 
 ### Phase 4: conversational AI
-- [ ] Ollama client: connections (local, remote, cloud), discovery, capabilities, streaming,
+- [x] Ollama client: connections (local, remote, cloud), discovery, capabilities, streaming,
       mid-stream errors, pull, delete, loaded status, per-model settings
-- [ ] Conversations: create, persist, rename, search, delete, export
-- [ ] Composer: send, stop, regenerate, copy, model switch, file and evidence attachments
-- [ ] Markdown and highlighted code rendered from a whitelisted tree built in Go
-- [ ] Location badge on every model and message; cloud consent gate; no automatic fallback
-- [ ] Context-window use shown; failures shown in place with recovery
+- [x] Conversations: create, persist, rename, search, delete, export
+- [x] Composer: send, stop, regenerate, copy, model switch, file attachments
+- [ ] Evidence attachments in the composer (with the Evidence workspace)
+- [x] Markdown and highlighted code rendered from a whitelisted tree built in Go
+- [x] Location badge on every model and message; cloud consent gate; no automatic fallback
+- [x] Context-window use shown; failures shown in place with recovery
+- [ ] Not yet exercised in the window: model download and removal, a remote server, a
+      connection token in the real keyring, export to a file, an answer from a cloud model
 
 ### Phase 5: security workspaces
 - [ ] Scope editor and scope control; plain-language denial explanations
@@ -108,14 +126,34 @@ Last updated: 2026-12-15, start of Phase 2.
 ## How to work on this machine
 
 - Go 1.27.5 comes from mise. Every shell needs `eval "$(mise env -s bash)"` first.
-- Baseline checks: `go vet ./... && go test -race -count=1 .` in the root, the same with `./...`
-  in `desktop/`, then `aylmeri benchmark` (9 of 9) and `aylmeri scenarios` (13 of 13).
+- Baseline checks: `gofmt -l . ; go vet ./... && go test -race -count=1 ./...` in the root,
+  `go vet -tags desktop,production,webkit2_41 .` in `desktop/`, then `aylmeri selftest`
+  (scope validation 9 of 9, task loop 13 of 13).
+- Build the desktop program with plain Go, no Wails CLI and no Node:
+  `cd desktop && go build -tags desktop,production,webkit2_41 -o ../build/aylmeri-desktop .`
+  `./install.sh` does both builds and installs for the current user.
+- End-to-end checks in the real window: build with the extra tag `uitest`. That build reads
+  lines of JavaScript from standard input and runs them in the window, prints lines the page
+  reports, and keeps tokens in memory instead of the keyring. Start it with `AYLMERI_HOME` set
+  to a scratch folder. Never install a `uitest` build.
+- Window control on this compositor (Hyprland 0.57, Lua dispatch):
+  `hyprctl dispatch 'hl.dsp.window.float({ action = "enable", window = "pid:N" })'`, then
+  `hl.dsp.window.resize({ x = W, y = H, window = "pid:N" })`. The older
+  `hyprctl dispatch resizewindowpixel ...` form fails here.
+- The web view keeps its own cache in `~/.local/share/aylmeri-desktop` and
+  `~/.cache/aylmeri-desktop`; Wails v2 offers no setting to move it.
 - Ollama 0.40.22 listens on `127.0.0.1:11434` with one local and one cloud model.
 - Screenshots: find the window by process id with `hyprctl clients -j`, wait about three
   seconds after it maps, then `grim -g "x,y wxh"`.
 - The repository has no CI. Pull request 1 (`mvp-go` to `main`) is open and mergeable.
+- Dependencies added so far: goldmark and chroma (root module, for rendering), Wails v2 and
+  go-keyring (desktop module). The scope, tools, record and task packages import only the
+  standard library.
 
 ## Next step
 
-Prove the web view bridge builds and runs here, then split the core into packages with both
-test suites green at every commit.
+Phase 5: `internal/evidence` (import with provenance and hash, Nmap XML first), `internal/hosts`
+(inventory built only from evidence and task observations), `internal/catalog` (installed
+security tools with honest status), then their screens, wired through `desktop/ui/js/extras.js`
+and `extensionHandlers` in `internal/app/extensions.go`. Then tasks, approvals and History;
+then Reports; then cleanup, documentation and validation.
