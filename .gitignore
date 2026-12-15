@@ -1,0 +1,6 @@
+/aylmeri
+/runs/
+*.test
+*.out
+.env
+.env.*
