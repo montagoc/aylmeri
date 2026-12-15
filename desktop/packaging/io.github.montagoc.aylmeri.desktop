@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Aylmeri
+GenericName=AI Security Workspace
+Comment=Chat with AI models through Ollama, analyse evidence and run scoped security assessments
+Exec=@BINDIR@/aylmeri-desktop
+TryExec=@BINDIR@/aylmeri-desktop
+Icon=io.github.montagoc.aylmeri
+Terminal=false
+Categories=System;Security;
+Keywords=AI;Ollama;LLM;chat;security;pentest;assessment;evidence;report;
+StartupNotify=true
+StartupWMClass=io.github.montagoc.aylmeri
+SingleMainWindow=true

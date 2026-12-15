@@ -1,0 +1,81 @@
+/* Design tokens. Every colour, size and radius in the interface comes
+   from here. See docs/DESIGN.md. */
+:root {
+  --font-ui: "Inter", "Noto Sans", "Cantarell", "Liberation Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "JetBrainsMono Nerd Font", "Cascadia Code", "DejaVu Sans Mono", monospace;
+
+  --scale: 1;
+  --fs-xs: calc(11.5px * var(--scale));
+  --fs-sm: calc(12.5px * var(--scale));
+  --fs-md: calc(13.5px * var(--scale));
+  --fs-lg: calc(15px * var(--scale));
+  --fs-xl: calc(18px * var(--scale));
+  --fs-2xl: calc(22px * var(--scale));
+  --fs-prose: calc(14.5px * var(--scale));
+  --fs-code: calc(12.5px * var(--scale));
+
+  --s-1: 2px; --s0: 4px; --s1: 6px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s7: 32px; --s8: 48px;
+  --row: 30px;          /* height of a list row, button and input */
+  --bar: 40px;          /* top bar */
+  --status: 24px;       /* status bar */
+
+  --r-sm: 4px; --r-md: 6px; --r-lg: 8px;
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  --t-fast: 90ms; --t-med: 160ms;
+}
+[data-density="compact"] { --row: 26px; --bar: 36px; --s3: 10px; --s4: 12px; --s5: 16px; --s6: 20px; }
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #15171a;            /* window */
+  --panel: #1a1d21;         /* side panels, bars */
+  --surface: #1f2227;       /* cards, inputs, bubbles */
+  --raised: #262a30;        /* menus, dialogs, hover */
+  --hover: #24282e;
+  --selected: #2a3344;
+  --border: #2c3037;
+  --border-strong: #3a4049;
+  --text: #e4e7eb;
+  --text-2: #a9b1bb;
+  --text-3: #7c8591;
+  --accent: #6aa3f0;
+  --accent-text: #0f1722;
+  --accent-soft: #1f2c40;
+  --ok: #56b886; --ok-soft: #1a2e25;
+  --warn: #d9a441; --warn-soft: #33290f;
+  --danger: #e36a6a; --danger-soft: #3a1d1f;
+  --cloud: #d9a441; --cloud-soft: #33290f;
+  --private: #6aa3f0; --private-soft: #1f2c40;
+  --device: #56b886; --device-soft: #1a2e25;
+  --shadow: 0 8px 28px rgba(0,0,0,.45), 0 1px 3px rgba(0,0,0,.4);
+  --scrim: rgba(8,9,11,.6);
+  --tok-k: #c792ea; --tok-s: #a5d6a0; --tok-c: #7c8591; --tok-n: #f0a674; --tok-f: #7fb4f5;
+  --tok-t: #e6c07b; --tok-v: #e58f8f; --tok-o: #a9b1bb;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --panel: #f5f6f7;
+  --surface: #f0f1f3;
+  --raised: #ffffff;
+  --hover: #e9ebee;
+  --selected: #dde8f9;
+  --border: #dfe2e6;
+  --border-strong: #c5cad1;
+  --text: #1b1f24;
+  --text-2: #4d5661;
+  --text-3: #707a86;
+  --accent: #1f5fc4;
+  --accent-text: #ffffff;
+  --accent-soft: #e3edfb;
+  --ok: #1d7f4f; --ok-soft: #e2f3ea;
+  --warn: #8f6200; --warn-soft: #fbf0d6;
+  --danger: #b93232; --danger-soft: #fbe6e6;
+  --cloud: #8f6200; --cloud-soft: #fbf0d6;
+  --private: #1f5fc4; --private-soft: #e3edfb;
+  --device: #1d7f4f; --device-soft: #e2f3ea;
+  --shadow: 0 8px 28px rgba(20,24,30,.16), 0 1px 3px rgba(20,24,30,.12);
+  --scrim: rgba(30,34,40,.35);
+  --tok-k: #7a3eb1; --tok-s: #1d7f4f; --tok-c: #707a86; --tok-n: #a2501a; --tok-f: #1f5fc4;
+  --tok-t: #8a6a00; --tok-v: #b93232; --tok-o: #4d5661;
+}
